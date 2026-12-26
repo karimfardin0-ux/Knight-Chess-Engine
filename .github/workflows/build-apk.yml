@@ -1,0 +1,55 @@
+
+name: Build Knight APK
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v3
+      - name: Install pinned Android toolchain
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Build pinned Stockfish with both NNUE networks
+        run: |
+          python tools/stockfish.py
+          python tools/stockfish.py --host
+      - name: Test chess rules and both Stockfish rating modes on Linux
+        run: |
+          cmake -S app/src/main/cpp -B out/native -DHOST_JNI=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build out/native --parallel 2
+          export KNIGHT_STOCKFISH="$PWD/out/stockfish"
+          ctest --test-dir out/native --output-on-failure
+      - name: Run JVM and JNI checks and assemble signed debug APK
+        run: |
+          export KNIGHT_STOCKFISH="$PWD/out/stockfish"
+          export LD_LIBRARY_PATH="$PWD/out/native:${LD_LIBRARY_PATH:-}"
+          bash gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
+      - name: Check signature and ABI and bundle Corresponding Source
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          python tools/package.py
+      - name: Upload installable APK with matching source and license
+        uses: actions/upload-artifact@v4
+        with:
+          name: Knight-arm64-v8a
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0

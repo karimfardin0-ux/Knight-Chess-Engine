@@ -1,0 +1,55 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.2'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.10'
+        classpath 'org.jetbrains.kotlin:kotlin-reflect:2.3.21'
+    }
+}
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+android {
+    namespace 'dev.knight'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+    defaultConfig {
+        applicationId 'dev.knight'
+        minSdk 26
+        targetSdk 35
+        versionCode 3
+        versionName '1.2'
+        ndk { abiFilters += "arm64-v8a" }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += ['**/libstockfish.so']
+        }
+    }
+    externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' } }
+    sourceSets { test.java.srcDir '../tests' }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+}
+dependencies { testImplementation 'junit:junit:4.13.2' }
+
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+tasks.register('checkEngineAssets') {
+    doLast {
+        for (def item : ['jniLibs/arm64-v8a/libstockfish.so','assets/stockfish/Copying.txt','assets/stockfish/BUILD.txt']) {
+            if (!file("src/main/" + item).isFile()) {
+                throw new GradleException("Missing " + item + ". Run python tools/stockfish.py from the project root.")
+            }
+        }
+    }
+}
+tasks.named('preBuild') { dependsOn 'checkEngineAssets' }

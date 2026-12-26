@@ -1,6 +1,12 @@
-# Knight 1.1 • Stockfish 17.1 for Android arm64
+# Knight 1.2 • Stockfish 17.1 for Android arm64
 
 This source project builds a single offline app for Android 8+ on arm64-v8a. It keeps the existing board UI, two-player mode, promotion dialog, legal move hints, move history, undo, rotation, PGN loading and saved games. The C++ board validates all moves. The custom evaluation and search were removed. All computer play requires Stockfish.
+
+## Main controls
+
+My Side Helper is the default for engine games. Pick White or Black on the pinned My Side row. The board turns to your perspective. Flip only rotates the view. Stockfish plays your color at the configured strength, including the opening if you choose White. Enter the opponent's moves manually. Play vs Engine reverses these roles. A mode or side change applies to the displayed position and can trigger a move immediately. Use New game to restart from the initial position after changing sides.
+
+Undo removes a pair when possible. If it lands on an automatic turn, the engine waits for Resume engine. Settings retains local two-player play. For manual PGN inspection use Two players before importing.
 
 ## Get the APK through GitHub Actions
 
@@ -89,4 +95,4 @@ Stockfish 17.1 is GPL version 3. See STOCKFISH-NOTICE.txt and the full license s
 
 ### Verification in the authoring environment
 
-The Android Kotlin code compiled against API 35. Eight unit tests passed. Windows C++ rules, mode switching and JNI integration tests used a scripted UCI protocol fixture. The fixture is excluded from this project. Network access to the upstream repository and the Android NDK were unavailable locally. Real Stockfish tests, APK assembly, installation and on-device behavior remain to be verified.
+The Android Kotlin code compiled against API 35. The launcher resources compiled and linked with AAPT2. Twelve JVM tests passed including the JNI test. Windows native and JNI checks used a scripted UCI fixture. The workflow YAML parsed locally. Run GitHub Actions for real Stockfish integration and APK assembly, then check both modes on hardware.

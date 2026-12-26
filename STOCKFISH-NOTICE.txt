@@ -1,0 +1,19 @@
+Knight includes Stockfish 17.1, Copyright (C) the Stockfish developers.
+Stockfish is free software under the GNU General Public License, version 3.
+It is supplied without warranty, including merchantability or fitness for a
+particular purpose. See Copying.txt and AUTHORS in this directory.
+
+Stockfish runs as a separate UCI executable. Its upstream source is unchanged.
+Version sf_17.1, commit 03e27488f3d21d8ff4dbf3065603afa21dbd0ef3
+https://github.com/official-stockfish/Stockfish
+Networks nn-1c0000000000.nnue and nn-37f18f62d772.nnue are embedded unchanged.
+See the upstream README.md for NNUE data credits and licensing information.
+
+Get Knight-Corresponding-Source.zip alongside Knight-arm64-v8a.apk in the
+same download artifact at no additional charge. It contains Stockfish source,
+both network files, the build scripts, and the Knight application source.
+BUILD.txt records the upstream revision and full network digests.
+Redistributors must preserve notices and accompany the binary with the
+license and access to matching Corresponding Source in accordance with GPLv3.
+If modifying Stockfish, prominently identify changes and dates and license
+the modified covered work under GPLv3.

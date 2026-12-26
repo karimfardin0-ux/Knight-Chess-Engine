@@ -1,0 +1,15 @@
+/.gradle/
+/.kotlin/
+/build/
+/app/build/
+/app/.cxx/
+/app/src/main/jniLibs/
+/app/src/main/assets/stockfish/
+/vendor/
+/out/
+/dist/
+/local.properties
+*.jks
+*.keystore
+__pycache__/
+*.pyc

@@ -1,0 +1,4 @@
+gradlew text eol=lf
+*.jar binary
+*.nnue binary
+*.sh text eol=lf

@@ -1,4 +1,3 @@
-
 name: Build Knight APK
 on:
   push:
@@ -15,6 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref_name }}
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:

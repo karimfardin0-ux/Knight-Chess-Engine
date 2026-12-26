@@ -1,12 +1,8 @@
-# Knight 1.2 • Stockfish 17.1 for Android arm64
+# Knight 1.2.0 • Move Helper
 
-This source project builds a single offline app for Android 8+ on arm64-v8a. It keeps the existing board UI, two-player mode, promotion dialog, legal move hints, move history, undo, rotation, PGN loading and saved games. The C++ board validates all moves. The custom evaluation and search were removed. All computer play requires Stockfish.
+Offline Stockfish 17.1 analysis for Android arm64. Pick White or Black above the history strip. The selected color goes to the bottom. Flip changes only the view.
 
-## Main controls
-
-My Side Helper is the default for engine games. Pick White or Black on the pinned My Side row. The board turns to your perspective. Flip only rotates the view. Stockfish plays your color at the configured strength, including the opening if you choose White. Enter the opponent's moves manually. Play vs Engine reverses these roles. A mode or side change applies to the displayed position and can trigger a move immediately. Use New game to restart from the initial position after changing sides.
-
-Undo removes a pair when possible. If it lands on an automatic turn, the engine waits for Resume engine. Settings retains local two-player play. For manual PGN inspection use Two players before importing.
+Enter both colors manually. When your side is to move, the arrow and first card show the Elo-adjusted recommendation. Tap Play Suggested or a candidate to commit a move. Alternatives are other scored lines from the same search. Scores are in pawns from the moving side's perspective. A rank without a score means no matching evaluation was reported. The helper never plays a move on its own. Undo restores one half-move.
 
 ## Get the APK through GitHub Actions
 
@@ -33,7 +29,7 @@ The original 400–2200 slider uses 50-point steps. The connector reads Stockfis
 | Requested level | Decision |
 | --- | --- |
 | 400–1300 | UCI_LimitStrength off, Skill Level 20. Ask for 20 down to 5 principal variations. Search 1–5 plies capped by Search level, with a 1.8-second budget. Sample the deepest complete legal set. |
-| Supported native range | UCI_LimitStrength on, UCI_Elo set to the requested value, MultiPV 1. Always use the engine's legal bestmove. Search level 1–5 sets a 560–1600 ms thinking budget. |
+| Supported native range | UCI_LimitStrength on, UCI_Elo set to the requested value, MultiPV 3. The legal bestmove is ranked first. Search level 1–5 sets a 560–1600 ms thinking budget. |
 
 For beginners t = (rating − 400) / 900. Selection uses exponential score weights with temperature 22 + 145(1 − t)^1.4 centipawns. The extra mistake probability is 0.015 + 0.42(1 − t)^1.6. Where available, mistakes favor losses of 120–650 centipawns. One legal move, missing complete PV sets and mate scores are handled in Strength.kt. Beginner labels are simulated difficulty. Even the native Elo setting depends on time control and hardware and does not guarantee a human rating.
 
@@ -61,33 +57,14 @@ ctest --test-dir out/native --output-on-failure
 bash gradlew :app:testDebugUnitTest
 ~~~
 
-The JNI integration test is skipped when KNIGHT_STOCKFISH is absent. The original tests remain in place, including the depth mapping, perft, special moves, rollback and PGN tests. StockfishTest and RatingModes add the real UCI response format, partial depth, native bestmove and mode-switch checks.
+The JNI integration test is skipped when KNIGHT_STOCKFISH is absent. Coverage includes the depth mapping, perft, special moves, rollback and PGN tests. StockfishTest and RatingModes add the real UCI response format, partial depth, native bestmove and mode-switch checks.
 
 ### Phone checks
 
-1. From a new game tap e2 then e4. Look for a Black reply and two SAN moves. Flip twice, rotate the device, then undo.
-2. Set Two players. Import each of the following blocks separately. In the first, tap e5 then d6. The pawn on d5 should disappear.
-
-```
-1. e4 a6 2. e5 d5 *
-```
-
-3. Tap a7 then a8. Choose Knight. The position should draw by material.
-
-```
-[FEN "7k/P7/8/8/8/8/8/4K3 w - - 0 1"]
-*
-```
-
-4. Verify mate and try importing an illegal game such as 1. e5. The board should remain unchanged.
-
-```
-1. f3 e5 2. g4 Qh4# 0-1
-```
-
-### Additional device checks
-
-Play at 400, 1300, 1350 and 2200. Change sides, undo and reload a PGN. Confirm that each computer reply appears in the move list and that a local two-player game never triggers an engine turn. Use adb logcat -s AndroidRuntime libc DEBUG to inspect startup problems. If Stockfish exits, verify the phone reports arm64-v8a with adb shell getprop ro.product.cpu.abi and inspect the APK for lib/arm64-v8a/libstockfish.so, libknight.so and assets/stockfish/BUILD.txt.
+1. Check v1.2.0 in Settings. Select White. Verify that waiting for analysis leaves history empty and there are up to three SAN cards. Play e4 manually. Confirm no reply appears and that the prompt requests the opponent's move.
+2. Select Black. Check orientation and the new arrow. Tap a candidate and verify just one black move appears. Undo and confirm the position returns without an automatic reply. Check that Flip retains the selected side.
+3. Import 1. e4 a6 2. e5 d5 * and play exd6. Verify d5 clears. Import 1. f3 e5 2. g4 Qh4# and confirm no suggestions appear. Test the history strip with a long game.
+4. Try both standard and themed launcher icons. If the launcher caches the previous icon, remove and re-add its shortcut.
 
 ### Distribution
 
@@ -95,4 +72,4 @@ Stockfish 17.1 is GPL version 3. See STOCKFISH-NOTICE.txt and the full license s
 
 ### Verification in the authoring environment
 
-The Android Kotlin code compiled against API 35. The launcher resources compiled and linked with AAPT2. Twelve JVM tests passed including the JNI test. Windows native and JNI checks used a scripted UCI fixture. The workflow YAML parsed locally. Run GitHub Actions for real Stockfish integration and APK assembly, then check both modes on hardware.
+The Android Kotlin code compiled against API 35. The launcher resources compiled and linked with AAPT2. Twelve JVM tests passed including the JNI test. Windows native and JNI checks used a scripted UCI fixture. The workflow YAML parsed locally. Run GitHub Actions for real Stockfish integration and APK assembly, then check both sides on hardware.

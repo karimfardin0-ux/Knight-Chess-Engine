@@ -6,6 +6,7 @@ import android.view.*
 
 class ChessBoard(context:Context,val tap:(String)->Unit):View(context){
     var pos:Position?=null
+    var suggestion:String?=null
     var flipped=false
     var selected=""
     private val brush=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -59,6 +60,27 @@ class ChessBoard(context:Context,val tap:(String)->Unit):View(context){
                 piece(c,p.cells[i])
                 c.restore()
             }
+        }
+        if(selected.isEmpty())suggestion?.let { move ->
+            fun center(j:Int):PointF {
+                val n=index((move[j]-'a')+8*(move[j+1]-'1'))
+                return PointF((n%8+.5f)*side,(7-n/8+.5f)*side)
+            }
+            val a=center(0);val b=center(2)
+            val x=b.x-a.x;val y=b.y-a.y
+            val len=kotlin.math.hypot(x,y)
+            c.save();c.translate(a.x,a.y)
+            c.rotate(Math.toDegrees(kotlin.math.atan2(y,x).toDouble()).toFloat())
+            val tip=len-side*.10f
+            val base=tip-side*.34f
+            brush.color=0xDAE8791F.toInt()
+            brush.style=Paint.Style.FILL
+            c.drawPath(Path().apply{
+                moveTo(side*.17f,-side*.07f);lineTo(base,-side*.07f)
+                lineTo(base,-side*.22f);lineTo(tip,0f);lineTo(base,side*.22f)
+                lineTo(base,side*.07f);lineTo(side*.17f,side*.07f);close()
+            },brush)
+            c.restore()
         }
     }
     private fun piece(c:Canvas,p:Char){

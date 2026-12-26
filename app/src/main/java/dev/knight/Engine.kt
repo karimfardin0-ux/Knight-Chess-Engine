@@ -46,12 +46,18 @@ class Engine(private val executable:String?=null):AutoCloseable {
         if(command.isNotEmpty())send(command)
         return Position.read(send("state"))
     }
-    fun reply(pos:Position,profile:Profile):Pair<Position,Line> {
+    fun suggestions(pos:Position,profile:Profile,helper:MoveHelper):List<Suggestion>{
+        if(!helper.shouldAnalyze(pos))return emptyList()
         send("rating "+profile.elo)
         send("setoption name MultiPV value "+profile.count)
         val raw=send("go depth "+profile.depth)
-        val choice=Strength.pick(raw,pos.legal,profile)
-        return update("play "+choice.move) to choice
+        val first=Strength.pick(raw,pos.legal,profile)
+        val count=if(raw.startsWith("info string knight native "))3 else profile.count
+        val scored=Strength.parse(raw,minOf(count,pos.legal.size)).ifEmpty { Strength.parse(raw) }
+            .filter { it.move in pos.legal }
+        return (listOf(first)+scored).distinctBy{it.move}.take(3).map { line ->
+            Suggestion(line.move,send("san "+line.move),scored.find{it.move==line.move}?.cp)
+        }
     }
     override fun close(){
         if(handle!=0L){ Native.close(handle);handle=0 }

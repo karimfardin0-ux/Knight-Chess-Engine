@@ -13,126 +13,178 @@ class MainActivity:Activity(){
     private val prefs by lazy { getSharedPreferences("game",MODE_PRIVATE) }
     private var elo=1200
     private var cap=4
-    private var side=0
+    private var helper=MoveHelper(true)
+    @Volatile private var sequence=0
     private var busy=false
-    private lateinit var board:ChessBoard
+    private var hints=emptyList<Suggestion>()
+    private lateinit var white:Button
+    private lateinit var black:Button
+    private lateinit var eloButton:Button
+    private lateinit var play:Button
     private lateinit var status:TextView
+    private lateinit var board:ChessBoard
     private lateinit var history:TextView
-    private lateinit var meta:TextView
+    private lateinit var strip:HorizontalScrollView
+    private lateinit var candidates:LinearLayout
     private val mint=Color.rgb(146,229,193)
+    private val dark=Color.rgb(15,27,32)
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     private fun column()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL}
     private fun label(s:String,size:Float,color:Int=Color.WHITE)=TextView(this).apply{
-        text=s;textSize=size;setTextColor(color);setPadding(0,dp(6),0,dp(6))
+        text=s;textSize=size;setTextColor(color);setPadding(0,dp(5),0,dp(5))
+    }
+    private fun style(b:Button,on:Boolean){
+        b.setTextColor(if(on)dark else Color.WHITE)
+        b.background=android.graphics.drawable.GradientDrawable().apply{
+            cornerRadius=dp(15).toFloat()
+            setColor(if(on)mint else Color.rgb(40,55,62))
+        }
+    }
+    private fun row(parent:LinearLayout)=LinearLayout(this).also{
+        it.gravity=Gravity.CENTER_VERTICAL
+        parent.addView(it,LinearLayout.LayoutParams(-1,-2))
+    }
+    private fun button(parent:LinearLayout,title:String,height:Int=46,action:()->Unit):Button{
+        val b=Button(this).apply{
+            text=title;textSize=14f;isAllCaps=false
+            setPadding(dp(2),0,dp(2),0);minWidth=0;minimumWidth=0
+            setOnClickListener{if(!busy)action()}
+        }
+        style(b,false)
+        parent.addView(b,LinearLayout.LayoutParams(0,dp(height),1f).apply{setMargins(dp(2),dp(2),dp(2),dp(2))})
+        return b
     }
     override fun onCreate(saved:Bundle?){
         super.onCreate(saved)
         engine=Engine(applicationInfo.nativeLibraryDir+"/libstockfish.so")
-        elo=prefs.getInt("elo",1200)
-        cap=prefs.getInt("cap",4)
-        side=prefs.getInt("side",0)
-        val scroll=ScrollView(this)
-        scroll.setBackgroundColor(Color.rgb(15,27,32))
-        scroll.setOnApplyWindowInsetsListener { v,i ->
-            v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom)
+        elo=prefs.getInt("elo",1200);cap=prefs.getInt("cap",4)
+        helper=MoveHelper(prefs.getBoolean("myWhite",true))
+        val page=column()
+        page.setBackgroundColor(dark)
+        page.setOnApplyWindowInsetsListener { v,i ->
+            v.setPadding(i.systemWindowInsetLeft+dp(10),i.systemWindowInsetTop+dp(4),i.systemWindowInsetRight+dp(10),i.systemWindowInsetBottom)
             i
         }
+        val top=row(page)
+        top.addView(label("My Side   ",16f,mint))
+        white=button(top,"White"){select(true)}
+        black=button(top,"Black"){select(false)}
+        strip=HorizontalScrollView(this)
+        history=label("",16f).apply{setSingleLine(true);setPadding(dp(6),dp(9),dp(6),dp(9))}
+        strip.addView(history)
+        page.addView(strip,LinearLayout.LayoutParams(-1,-2))
+        val scroll=ScrollView(this)
         val root=column()
-        root.setPadding(dp(12),dp(10),dp(12),dp(24))
         scroll.addView(root)
-        root.addView(label("♞   K N I G H T",22f,mint))
-        meta=label("",14f)
-        root.addView(meta)
-        status=label("",18f,mint)
-        root.addView(status)
+        page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         board=ChessBoard(this,::tap)
-        board.flipped=prefs.getBoolean("flip",false)
+        orient(!helper.myWhite)
         root.addView(board,LinearLayout.LayoutParams(-1,-2))
-        fun row(vararg items:Pair<String,()->Unit>){
-            val strip=LinearLayout(this)
-            root.addView(strip,LinearLayout.LayoutParams(-1,-2))
-            for((name,action) in items){
-                val button=Button(this).apply{
-                    text=name;isAllCaps=false;textSize=14f
-                    setTextColor(mint)
-                    setPadding(0,0,0,0)
-                    setOnClickListener { if(!busy)action() }
-                }
-                strip.addView(button,LinearLayout.LayoutParams(0,dp(50),1f))
-            }
-        }
-        row("New game" to {
-            AlertDialog.Builder(this).setMessage("Start a new game with your current settings?")
+        root.addView(label("MOVE HELPER    /    STOCKFISH 17.1",12f,mint))
+        status=label("Loading…",16f)
+        root.addView(status)
+        candidates=row(root)
+        play=button(row(root),"Play Suggested"){hints.firstOrNull()?.let{applyHint(it)}}
+        play.visibility=View.GONE
+        val quick=row(root)
+        button(quick,"Undo"){board.pos?.let{if(it.moves.isNotEmpty())runCommand(helper.undo(it))}}
+        button(quick,"Flip"){orient(!board.flipped)}
+        eloButton=button(quick,"Elo $elo"){settings()}
+        val more=row(root)
+        button(more,"New game"){
+            AlertDialog.Builder(this).setMessage("Start a new game?")
                 .setPositiveButton("Start"){_,_->runCommand("ucinewgame")}.setNegativeButton("Cancel",null).show()
-        },"Undo" to {undo()},"Flip" to {
-            board.flipped=!board.flipped
-            prefs.edit().putBoolean("flip",board.flipped).apply()
-            board.invalidate()
-        })
-        row("Import PGN" to {importGame()},"Settings" to {settings()},"FEN" to {
+        }
+        button(more,"Import PGN"){importGame()}
+        button(more,"FEN"){
             val text=label(board.pos?.fen.orEmpty(),16f)
             text.setTextIsSelectable(true);text.setPadding(dp(20),dp(16),dp(20),dp(16))
             AlertDialog.Builder(this).setTitle("Current position").setView(text).setPositiveButton("Done",null).show()
-        })
-        root.addView(label("M O V E S",12f,mint))
-        history=label("",17f)
-        history.setTextIsSelectable(true)
-        root.addView(history)
-        setContentView(scroll)
+        }
+        button(row(root),"Settings"){settings()}
+        root.setPadding(0,0,0,dp(20))
+        setContentView(page)
         runCommand(prefs.getString("position","position startpos")!!)
     }
-    private fun engineTurn(p:Position)=side!=2 && p.white==(side==1)
-    private fun show(p:Position,detail:String=""){
+    private fun orient(flipped:Boolean){
+        board.flipped=flipped;board.invalidate()
+        style(white,helper.myWhite);style(black,!helper.myWhite)
+        white.isSelected=helper.myWhite;black.isSelected=!helper.myWhite
+    }
+    private fun select(myWhite:Boolean){
+        val changed=helper.myWhite!=myWhite
+        helper=MoveHelper(myWhite)
+        prefs.edit().putBoolean("myWhite",myWhite).apply()
+        orient(!myWhite)
+        if(changed)board.pos?.let{display(it)}
+    }
+    private fun clearHints(){
+        hints=emptyList();candidates.removeAllViews()
+        play.visibility=View.GONE;board.suggestion=null;board.invalidate()
+    }
+    private fun applyHint(h:Suggestion){
+        val p=board.pos?:return
+        if(helper.canApply(p,h,hints))runCommand("play "+h.move)
+    }
+    private fun display(p:Position){
+        val ticket=++sequence
+        clearHints()
         board.pos=p;board.selected="";board.invalidate()
-        history.text=p.history().ifBlank { "Tap a piece to begin" }
-        val turn=if(p.white)"White" else "Black"
-        status.text=when{
-            p.over->p.status
-            engineTurn(p)->"Knight is thinking…"
-            p.status=="Check"->"$turn in check"
-            else->"$turn to move"
-        }
-        meta.text=if(side==2)"Local  •  Two players" else "Elo $elo  •  You play "+(if(side==0)"White" else "Black")+detail
         prefs.edit().putString("position",p.restore()).apply()
+        history.text=p.history().ifBlank{"Move history"}
+        strip.post { strip.fullScroll(View.FOCUS_RIGHT) }
+        if(p.over){status.text=p.status;return}
+        val policy=helper
+        if(!policy.shouldAnalyze(p)){status.text="Enter opponent's move…";return}
+        status.text="Finding suggestions…"
+        val profile=Strength.profile(elo,cap)
+        worker.execute {
+            if(ticket!=sequence)return@execute
+            try{
+                val result=engine.suggestions(p,profile,policy)
+                runOnUiThread {
+                    if(ticket!=sequence || isDestroyed)return@runOnUiThread
+                    hints=result
+                    status.text="Suggested moves • "+(if(policy.myWhite)"White" else "Black")
+                    board.suggestion=result.firstOrNull()?.move;board.invalidate()
+                    result.forEachIndexed { i,h ->
+                        val score=h.score?.let{v->
+                            if(kotlin.math.abs(v)>29000)(if(v<0)"−M" else "M")+(30000-kotlin.math.abs(v))
+                            else String.format(java.util.Locale.US,"%+.2f",v/100.0)
+                        }.orEmpty()
+                        val b=button(candidates,"#${i+1}  ${h.san}\n$score",58){applyHint(h)}
+                        style(b,i==0)
+                    }
+                    play.visibility=View.VISIBLE
+                    play.text="Play Suggested   •   "+result.first().san
+                }
+            }catch(e:Exception){runOnUiThread{
+                if(ticket==sequence && !isDestroyed)status.text=e.message?:"Analysis unavailable"
+            }}
+        }
     }
     private fun runCommand(cmd:String){
         if(busy)return
         busy=true
+        val ticket=++sequence
+        clearHints()
         status.text="Updating…"
-        val profile=Strength.profile(elo,cap)
         worker.execute {
-            try {
+            try{
                 val p=engine.update(cmd)
-                val needsMove=!p.over && engineTurn(p)
-                runOnUiThread {
-                    if(!isDestroyed){ show(p);busy=needsMove }
+                runOnUiThread{if(!isDestroyed && ticket==sequence){busy=false;display(p)}}
+            }catch(e:Exception){runOnUiThread{
+                if(!isDestroyed && ticket==sequence){
+                    busy=false
+                    board.pos?.let{display(it)}
+                    Toast.makeText(this,e.message?:"Invalid move",Toast.LENGTH_LONG).show()
                 }
-                if(needsMove){
-                    val (next,choice)=engine.reply(p,profile)
-                    runOnUiThread {
-                        if(!isDestroyed){show(next,"  •  Depth "+choice.depth);busy=false}
-                    }
-                }
-            }catch(e:Exception){
-                runOnUiThread {
-                    if(!isDestroyed){
-                        busy=false
-                        board.pos?.let{show(it)}
-                        status.text=e.message?:"Engine error"
-                    }
-                }
-            }
+            }}
         }
-    }
-    private fun undo(){
-        val p=board.pos?:return
-        if(p.moves.isEmpty())return
-        val n=if(side==2||engineTurn(p))1 else 2
-        runCommand(p.restore((p.moves.size-n).coerceAtLeast(0)))
     }
     private fun tap(square:String){
         val p=board.pos?:return
-        if(busy||p.over||engineTurn(p))return
+        if(busy||p.over)return
         val from=board.selected
         val options=if(from.isEmpty())emptyList() else p.legal.filter { it.startsWith(from+square) }
         when{
@@ -150,11 +202,7 @@ class MainActivity:Activity(){
     private fun settings(){
         val box=column()
         box.setPadding(dp(20),dp(8),dp(20),dp(8))
-        val mode=Spinner(this)
-        mode.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,
-            arrayOf("Play White","Play Black","Two players"))
-        mode.setSelection(side)
-        box.addView(mode,LinearLayout.LayoutParams(-1,-2))
+        box.addView(label("Knight v1.2.0   •   Move Helper",15f,mint))
         fun slider(title:String,minimum:Int,maximum:Int,step:Int,current:Int):SeekBar{
             val text=label("$title  $current",16f,mint)
             box.addView(text)
@@ -172,24 +220,24 @@ class MainActivity:Activity(){
         val level=slider("Approximate Elo",400,2200,50,elo)
         val limit=slider("Search level",1,5,1,cap)
         box.addView(label("Stockfish 17.1  •  400–1300 simulated. Search level caps beginner depth and sets thinking time for native Elo.",13f))
-        box.addView(label("Applies to this game. The engine moves immediately if it is its turn.",14f))
+        box.addView(label("Enter both colors manually. Tap a suggestion to play it. Scores are from your side.",14f))
         AlertDialog.Builder(this).setTitle("Game settings").setView(ScrollView(this).apply{addView(box)})
             .setPositiveButton("Apply"){_,_->
                 elo=400+level.progress*50;cap=1+limit.progress
-                if(side!=mode.selectedItemPosition)board.flipped=mode.selectedItemPosition==1
-                side=mode.selectedItemPosition
-                prefs.edit().putInt("elo",elo).putInt("cap",cap).putInt("side",side).putBoolean("flip",board.flipped).apply()
-                runCommand("")
+                prefs.edit().putInt("elo",elo).putInt("cap",cap).apply()
+                eloButton.text="Elo $elo"
+                board.pos?.let{display(it)}
             }.setNegativeButton("Cancel",null).show()
     }
     private fun importGame(){
         val input=EditText(this).apply{hint="1. e4 e5 2. Nf3 Nc6 *";minLines=4;maxLines=9}
         AlertDialog.Builder(this).setTitle("Replace game from PGN").setView(input)
-            .setMessage("Paste one game. The engine will reply on its turn.")
+            .setMessage("Paste one game. Moves are entered manually.")
             .setPositiveButton("Load"){_,_->runCommand("pgn "+input.text.toString())}
             .setNegativeButton("Cancel",null).show()
     }
     override fun onDestroy(){
+        sequence++
         worker.execute { engine.close() }
         worker.shutdown()
         super.onDestroy()

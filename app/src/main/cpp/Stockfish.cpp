@@ -162,7 +162,7 @@ void Stockfish::search(const string& position,int rating,int depth,int pv,ostrea
         bool native=rating>=low;
         writeLine(string("setoption name UCI_LimitStrength value ")+(native?"true":"false"));
         if(native)writeLine("setoption name UCI_Elo value "+to_string(min(high,rating)));
-        writeLine("setoption name MultiPV value "+to_string(native?1:pv));
+        writeLine("setoption name MultiPV value "+to_string(native?3:pv));
         // Keep earlier high-strength analysis out of shallow beginner searches.
         writeLine("ucinewgame");
         writeLine("isready");

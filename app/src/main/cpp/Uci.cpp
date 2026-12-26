@@ -40,6 +40,11 @@ bool UciConnector::command(const string& line,ostream& out){
             while(in>>t)next.play(t);
         }
         game=std::move(next);
+    }else if(cmd=="san"){
+        if(!(in>>t))throw invalid_argument("Missing move");
+        auto moves=game.board.legal();
+        for(auto m:moves)if(m.uci()==t){out<<game.board.san(m,moves);return true;}
+        throw invalid_argument("Illegal suggestion");
     }else if(cmd=="play"){
         if(!(in>>t))throw invalid_argument("Missing move");
         game.play(t);
